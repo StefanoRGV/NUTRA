@@ -49,7 +49,7 @@ El backend protege las contraseñas con scrypt, verifica Turnstile en el servido
 
 1. En Supabase, abre **Connect → Transaction pooler** y completa la contraseña en la cadena. Si tiene caracteres reservados, codifica la contraseña para la URL.
 2. Ejecuta `npm install`. Luego migra tu cuenta desde PowerShell usando el bloque siguiente. El script crea el esquema privado y evita sobrescribir cuentas existentes.
-3. En Vercel Hobby, importa el repositorio con Node.js 24. Nutra usa `server.cjs` como entrada. Configura `DATABASE_URL`, `ALLOWED_EMAILS`, `REGISTRATION_CODE`, `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` en Production.
+3. En Vercel Hobby, importa el repositorio con Node.js 24 y la raíz del repositorio como **Root Directory**. `vercel.json` selecciona **Other**, desactiva el comando de compilación y envía las rutas a `api/index.mjs`, que ejecuta `server.cjs`. Configura `DATABASE_URL`, `ALLOWED_EMAILS`, `REGISTRATION_CODE`, `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` en Production.
 4. Nutra usa `VERCEL_PROJECT_PRODUCTION_URL` si `APP_ORIGIN` está vacío. Si Vercel no expone esa variable, configura `APP_ORIGIN` con la URL HTTPS exacta y vuelve a desplegar. Agrega el hostname a Turnstile y prueba iniciar sesión y guardar un alimento desde el celular.
 
 ```powershell
@@ -64,6 +64,12 @@ try {
 ```
 
 La migración lee SQLite en modo de solo lectura. Copia la cuenta seleccionada y sus registros. El primer acceso en la nube crea una sesión nueva.
+
+La carpeta `public/` se mantiene vacía: el servidor entrega los archivos de `dist/` y sus cabeceras. El paquete de la función incluye el catálogo y el certificado de Supabase. No selecciones `dist/` como Root Directory: dejaría fuera el servidor y su configuración.
+
+Si aparece el `404 NOT_FOUND` de Vercel sin registros de ejecución, revisa que el despliegue incluya `vercel.json` y la función `api/index.mjs`. **Ready** confirma que terminó el despliegue, no que las rutas funcionen. Al llegar una solicitud a la función, Runtime Logs mostrará `Nutra: función Node.js inicializada.` o un error de configuración. Los accesos que no llegan a la función se investigan en Request Logs/CDN Requests.
+
+Si cambias el proyecto o dominio de Vercel, configura `APP_ORIGIN` con la nueva URL HTTPS y autoriza su hostname en Turnstile. Las variables de un proyecto anterior no se copian por modificar el repositorio.
 
 ## Catálogo y porciones
 

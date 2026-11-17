@@ -22,7 +22,7 @@ async function main(){
     const context=await browser.newContext({viewport:{width:390,height:844}});
     await context.addCookies([{name:'nutra_local',value:cookie.split('=')[1],url:origin}]);
     const errors=[],failures=[];
-    let nextFailure=null,holdSave=null;
+    let nextFailure=null,holdSave=null,catalogFailure=null;
     const page=await context.newPage();
     page.setDefaultTimeout(8000);
     page.on('pageerror',error=>errors.push(error.message));
@@ -30,6 +30,7 @@ async function main(){
     await context.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.origin!==origin)return route.abort();
+      if(url.pathname==='/foods.json'&&catalogFailure)return route.fulfill(catalogFailure);
       if(req.method()==='PUT'&&holdSave){const hold=holdSave;holdSave=null;await hold}
       if(url.pathname==='/api/state'&&req.method()==='PUT'&&nextFailure){
         const failure=nextFailure;nextFailure=null;
@@ -40,7 +41,19 @@ async function main(){
       if(result.status>=400)failures.push({path:url.pathname,status:result.status,data:result.data});
       await route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:typeof result.data==='string'?result.data:JSON.stringify(result.data)});
     });
-    await page.goto(origin);
+    for(const failure of [
+      {status:500,contentType:'application/json',body:'{"error":"Error interno"}'},
+      {status:200,contentType:'application/json',body:'{"error":"Respuesta incorrecta"}'},
+      {status:200,contentType:'text/html',body:'<html>Pagina incorrecta</html>'}
+    ]){
+      catalogFailure=failure;
+      await page.goto(origin);
+      await page.getByRole('heading',{name:'No pudimos cargar Nutra',exact:true}).waitFor();
+      assert.equal(await page.locator('[data-action="add"]').count(),0);
+      assert((await page.locator('[role="alert"]').innerText()).includes('alimentos y recetas'));
+    }
+    catalogFailure=null;
+    await page.getByRole('button',{name:'Reintentar',exact:true}).click();
     await page.locator('[data-action="add"]').first().click();
     await page.locator('#search').fill('arroz blanco');
     await page.locator('[data-action="choose"][data-id="f2"]').click();

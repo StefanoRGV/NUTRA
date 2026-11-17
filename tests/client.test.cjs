@@ -3,6 +3,23 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {browserModel}=require('./helpers/browser.cjs');
 
+test('El catálogo rechaza respuestas de error, listas ausentes e ingredientes desconocidos',async()=>{
+  const {run,context}=browserModel();
+  const catalog=require('../dist/foods.json');
+  const malformed=[null,{error:'Error interno'},[],{base:[],recipes:[]},
+    {...catalog,base:undefined},{...catalog,recipes:undefined},
+    {...catalog,recipes:[{...catalog.recipes[0],items:[['no-existe',100]]}]}];
+  for(const data of malformed){
+    context.fetch=async()=>({ok:true,json:async()=>data});
+    await assert.rejects(run('loadCatalog()'),error=>error.code==='CATALOG_INVALID');
+    assert.equal(run('base.length'),catalog.base.length);
+  }
+  context.fetch=async()=>({ok:false,status:500,json:async()=>({error:'Error interno'})});
+  await assert.rejects(run('loadCatalog()'),error=>error.status===500&&error.code==='CATALOG_LOAD_FAILED');
+  context.fetch=async()=>({ok:true,json:async()=>catalog});
+  assert.equal((await run('loadCatalog()')).base.length,124);
+});
+
 test('Errores de red y respuestas HTML muestran mensajes comprensibles',async()=>{
   const {run,context}=browserModel();
   context.fetch=async()=>{throw new TypeError('Failed to fetch')};

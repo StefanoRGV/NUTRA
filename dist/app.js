@@ -11,10 +11,11 @@ function totals(entries=day().entries){return entries.reduce((a,e)=>{for(const k
 function button(text,action,data='',cls='quiet'){return '<button type="button" class="'+cls+'" data-action="'+action+'" '+data+'>'+text+'</button>'}
 let toastTimer;
 function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').classList.remove('hidden');toastTimer=setTimeout(()=>$('#toast').classList.add('hidden'),6000)}
-async function api(p,method='GET',data){
+function api(p,method='GET',data){return requestJSON('/api/'+p,method,data)}
+async function requestJSON(url,method='GET',data){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
   try{
-    const r=await fetch('/api/'+p,{method,credentials:'same-origin',cache:'no-store',signal:controller.signal,
+    const r=await fetch(url,{method,credentials:'same-origin',cache:'no-store',signal:controller.signal,
       headers:{...(data?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':csrf}:{})},body:data?JSON.stringify(data):undefined});
     let body;
     try{body=await r.json()}catch{
@@ -27,6 +28,33 @@ async function api(p,method='GET',data){
     if(error instanceof TypeError)throw Error('No hay conexión con Nutra. Revisa tu internet e intenta nuevamente.');
     throw error;
   }finally{clearTimeout(timer)}
+}
+function validateCatalog(data){
+  const validFood=food=>food&&typeof food.id==='string'&&typeof food.name==='string'&&
+    ['k','p','c','f'].every(key=>Number.isFinite(food[key])&&food[key]>=0);
+  const invalid=()=>{throw Object.assign(Error('El catálogo recibido está incompleto o no corresponde a esta versión de Nutra. Intenta cargarlo nuevamente.'),{code:'CATALOG_INVALID'})};
+  if(!data||!Array.isArray(data.base)||!data.base.length||!data.base.every(validFood)||
+     !Array.isArray(data.recipes)||!data.recipes.length)return invalid();
+  const foodIds=new Set(data.base.map(food=>food.id));
+  const recipeIds=new Set(data.recipes.map(recipe=>recipe?.id));
+  if(foodIds.size!==data.base.length||recipeIds.size!==data.recipes.length)return invalid();
+  for(const recipe of data.recipes){
+    if(!recipe||typeof recipe.id!=='string'||typeof recipe.name!=='string'||
+       !Number.isInteger(recipe.meal)||recipe.meal<0||recipe.meal>3||
+       !Number.isFinite(recipe.yieldGrams)||recipe.yieldGrams<=0||
+       !Array.isArray(recipe.items)||!recipe.items.length||!recipe.items.every(item=>
+         Array.isArray(item)&&foodIds.has(item[0])&&Number.isFinite(item[1])&&item[1]>0))return invalid();
+  }
+  if(!Array.isArray(data.legacyRecipeIds)||!data.legacyRecipeIds.every(id=>recipeIds.has(id)))return invalid();
+  return data;
+}
+async function loadCatalog(){
+  try{return validateCatalog(await requestJSON('/foods.json'))}
+  catch(error){
+    error.code||='CATALOG_LOAD_FAILED';
+    error.message='No se pudo cargar la lista de alimentos y recetas. '+error.message;
+    throw error;
+  }
 }
 function showError(error){
   if(error.status===401){saveEpoch++;state=null;csrf='';close();auth()}
@@ -386,11 +414,11 @@ if(form.id==='settings')await persist(()=>{for(const k of Object.keys(state.prof
 }});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function boot(){try{if('serviceWorker'in navigator){const regs=await navigator.serviceWorker.getRegistrations();await Promise.all(regs.map(r=>r.unregister()))}if('caches'in window)await Promise.all((await caches.keys()).filter(k=>k.startsWith('nutra-')).map(k=>caches.delete(k)));
-const [c,data]=await Promise.all([api('config'),fetch('/foods.json',{cache:'no-store'}).then(r=>r.json())]);config=c;base=data.base;recipes=data.recipes;legacyRecipeIds=data.legacyRecipeIds||[];
+const [c,data]=await Promise.all([api('config'),loadCatalog()]);config=c;base=data.base;recipes=data.recipes;legacyRecipeIds=data.legacyRecipeIds;
 const me=await api('auth/me');
 if(!me.csrf){await auth();return;}
 csrf=me.csrf;account=me.email;
 try{const d=await api('state');state=d.state;version=d.version;render()}
 catch(e){if(e.status!==401)throw e;csrf='';await auth()}
-}catch(e){$('#app').innerHTML='<main class="auth"><h1>No pudimos conectar</h1><p>'+esc(e.message)+'</p>'+button('Reintentar','reload','','')+'</main>'}}
+}catch(e){state=null;console.error('Nutra: error al iniciar',{code:e.code||'BOOT_FAILED',status:e.status||null});$('#app').innerHTML='<main class="auth"><h1>No pudimos cargar Nutra</h1><p role="alert">'+esc(e.message)+'</p>'+button('Reintentar','reload','','')+'</main>'}}
 actions.reload=()=>location.reload();boot();

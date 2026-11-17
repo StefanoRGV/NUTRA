@@ -159,6 +159,7 @@ function handleVercelRequest(req, res) {
       const config = configFromEnv(process.env);
       if (!config.databaseUrl) throw new Error('Falta DATABASE_URL.');
       vercelHandler = createApp({...config, production: true}).listeners('request')[0];
+      console.info('Nutra: función Node.js inicializada.');
     } catch (error) {
       const message = error instanceof TypeError ? 'Revisa APP_ORIGIN y DATABASE_URL.' : error.message;
       console.error('Error de inicio de Nutra:', message);
