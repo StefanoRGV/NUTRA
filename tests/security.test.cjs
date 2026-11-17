@@ -26,6 +26,32 @@ const request=network?async(p,{method='GET',body,cookie,csrf,headers={}}={})=>{
 const register=async(email='a@example.com')=>{const r=await request('/api/auth/register',{method:'POST',body:{name:'Prueba',email,invitation:'test-invitation-at-least-32-characters',password:'una frase extensa para pruebas',captcha:'valid-'+counter++}});assert.equal(r.status,200,JSON.stringify(r.data));return {cookie:r.headers.get('set-cookie').split(';')[0],csrf:r.data.csrf}};
 return {request,register,dir,origin};}
 test('Validación estricta rechaza datos fuera de rango y campos arbitrarios',()=>{assert.equal(validState(fresh('Ana')),true);const s=fresh('Ana');s.profile.k=-1;assert.equal(validState(s),false);s.profile.k=2200;s.admin=true;assert.equal(validState(s),false)});
+
+test('APP_ORIGIN con barra final permite guardar desde el origen correcto',async t=>{
+  const {request}=await fixture(t,{origin:'http://127.0.0.1:4173/'});
+  const headers={Origin:'http://127.0.0.1:4173'};
+  const auth=await request('/api/auth/register',{method:'POST',headers,body:{name:'Ana',email:'a@example.com',password:'una frase extensa para pruebas',invitation:'test-invitation-at-least-32-characters',captcha:'valid-'+counter++}});
+  assert.equal(auth.status,200);
+  const session={cookie:auth.headers.get('set-cookie').split(';')[0],csrf:auth.data.csrf};
+  const initial=await request('/api/state',session);
+  initial.data.state.days['2026-11-17']={water:250,entries:[]};
+  assert.equal((await request('/api/state',{method:'PUT',headers,...session,body:initial.data})).status,200);
+  assert.equal((await request('/api/state',session)).data.state.days['2026-11-17'].water,250);
+  assert.equal((await request('/api/state',{method:'PUT',...session,headers:{Origin:'https://otro.example'},body:initial.data})).status,403);
+});
+
+test('Recursos web, manifiesto, favicon y rutas inexistentes',async t=>{
+  const {request}=await fixture(t);
+  for(const [url,type] of [['/','text/html'],['/index.html','text/html'],['/app.js','text/javascript'],['/styles.css','text/css'],['/foods.json','application/json'],['/manifest.json','application/json'],['/icon.svg','image/svg+xml'],['/favicon.ico','image/svg+xml'],['/sw.js','text/javascript']]){
+    const result=await request(url);
+    assert.equal(result.status,200,url);
+    assert(result.headers.get('content-type').startsWith(type),url);
+    const head=await request(url,{method:'HEAD'});
+    assert.equal(head.status,200,url);
+    assert.equal(head.data,'',url);
+  }
+  for(const url of ['/missing.js','/src/validation.cjs','/certs/supabase-ca.pem'])assert.equal((await request(url)).status,404,url);
+});
 test('Acceso anónimo, archivos privados, CSP y origen cruzado',async t=>{const {request}=await fixture(t);assert.equal((await request('/api/state')).status,401);const me=await request('/api/auth/me');assert.equal(me.status,200);assert.deepEqual(me.data,{csrf:null,email:null});for(const p of ['/.env','/data/nutra.sqlite','/server.cjs','/.git/config'])assert.equal((await request(p)).status,404);
 for(const p of ['/','/app.js','/styles.css','/foods.json','/manifest.json','/sw.js','/icon.svg','/favicon.ico'])assert.equal((await request(p)).status,200,p);
 const r=await request('/');assert.equal(r.status,200);assert.ok(!r.headers.get('content-security-policy').includes('unsafe-inline'));assert.equal(r.headers.get('x-frame-options'),'DENY');assert.equal((await request('/api/auth/login',{method:'POST',body:{},headers:{Origin:'https://evil.invalid'}})).status,403)});

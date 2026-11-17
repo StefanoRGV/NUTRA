@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS cache(code TEXT PRIMARY KEY,data TEXT NOT NULL,expire
 return db;
 }
 function createApp(config={},dependencies={}){
-const origin=config.origin||'http://127.0.0.1:4173',urlOrigin=new URL(origin),secure=urlOrigin.protocol==='https:';
+const urlOrigin=new URL(config.origin||'http://127.0.0.1:4173'),origin=urlOrigin.origin,secure=urlOrigin.protocol==='https:';
 const production=config.production===true,host=config.host||'127.0.0.1';
 if(production&&(!secure||!config.turnstileSecret||!config.turnstileSiteKey||!config.allowedEmails?.length||!config.registrationCode||config.registrationCode.length<32))throw Error('Producción requiere HTTPS, claves Turnstile, ALLOWED_EMAILS y REGISTRATION_CODE de 32 caracteres.');
 if(!secure&&!['127.0.0.1','localhost','[::1]'].includes(urlOrigin.hostname))throw Error('HTTP permitido únicamente en loopback. Usa HTTPS para acceso desde celulares.');

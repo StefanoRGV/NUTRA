@@ -8,9 +8,30 @@ const round=n=>Math.round(n);
 function day(on=date){return state.days[on]||(state.days[on]={entries:[],water:0})}
 function foods(){return [...base,...state.foods]}
 function totals(entries=day().entries){return entries.reduce((a,e)=>{for(const k of ['k','p','c','f'])a[k]+=e[k]*e.grams/100;return a},{k:0,p:0,c:0,f:0})}
-function button(text,action,data='',cls='quiet'){return '<button class="'+cls+'" data-action="'+action+'" '+data+'>'+text+'</button>'}
-function toast(t){$('#toast').textContent=t;$('#toast').classList.remove('hidden');setTimeout(()=>$('#toast').classList.add('hidden'),4000)}
-async function api(p,method='GET',data){const r=await fetch('/api/'+p,{method,credentials:'same-origin',cache:'no-store',headers:{...(data?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':csrf}:{})},body:data?JSON.stringify(data):undefined});const b=await r.json();if(!r.ok){const e=Error(b.error||'No se pudo completar la solicitud.');e.status=r.status;throw e}return b}
+function button(text,action,data='',cls='quiet'){return '<button type="button" class="'+cls+'" data-action="'+action+'" '+data+'>'+text+'</button>'}
+let toastTimer;
+function toast(t){clearTimeout(toastTimer);$('#toast').textContent=t;$('#toast').classList.remove('hidden');toastTimer=setTimeout(()=>$('#toast').classList.add('hidden'),6000)}
+async function api(p,method='GET',data){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+  try{
+    const r=await fetch('/api/'+p,{method,credentials:'same-origin',cache:'no-store',signal:controller.signal,
+      headers:{...(data?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':csrf}:{})},body:data?JSON.stringify(data):undefined});
+    let body;
+    try{body=await r.json()}catch{
+      throw Object.assign(Error('El servidor no respondió correctamente. Intenta nuevamente en unos segundos.'),{status:r.status});
+    }
+    if(!r.ok)throw Object.assign(Error(body.error||'No se pudo completar la solicitud.'),{status:r.status});
+    return body;
+  }catch(error){
+    if(error.name==='AbortError')throw Error('La solicitud tardó demasiado. Revisa tu conexión e intenta nuevamente.');
+    if(error instanceof TypeError)throw Error('No hay conexión con Nutra. Revisa tu internet e intenta nuevamente.');
+    throw error;
+  }finally{clearTimeout(timer)}
+}
+function showError(error){
+  if(error.status===401){saveEpoch++;state=null;csrf='';close();auth()}
+  toast(error.message||'No se pudo completar la acción. Inténtalo nuevamente.');
+}
 let saveQueue=Promise.resolve(),saveEpoch=0;
 function persist(change){
   const epoch=saveEpoch;
@@ -32,7 +53,7 @@ function persist(change){
       if(error.status===401){state=null;csrf='';close()}
       render();
       if(state&&$('#modal').open&&$('#modal').querySelector('[data-check]'))shopping();
-      toast(error.message+' No se aplicaron los cambios pendientes.');
+      toast(error.message+(error.status===409?' Recuperamos la última versión; vuelve a aplicar tu cambio.':' No pudimos confirmar el guardado. Revisa tus registros antes de repetirlo.'));
       return false;
     }finally{busy=false}
     render();
@@ -45,6 +66,7 @@ function persist(change){
 }
 function modal(title,body){$('#modal').innerHTML='<div class="between"><h2>'+esc(title)+'</h2>'+button('✕','close','','text-btn')+'</div>'+body;if(!$('#modal').open)$('#modal').showModal()}
 function close(){ $('#modal').close()}
+function closeForm(form){if(form.isConnected)close()}
 function heading(title,sub){return '<div class="heading"><h1>'+title+'</h1><p>'+sub+'</p></div>'}
 async function loadTurnstile(){
   if(window.turnstile)return;
@@ -323,14 +345,14 @@ export:()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],
 legacy:()=>{try{const old=JSON.parse(localStorage.getItem('nutra-v1'));if(!old)return toast('No hay registros antiguos en este navegador.');if(confirm('¿Reemplazar los datos de tu cuenta con los de la versión anterior?'))persist(()=>{state=old})}catch{toast('No se pudieron leer los registros antiguos.')}},
 logout:async()=>{await saveQueue;await api('auth/logout','POST',{});saveEpoch++;state=null;csrf='';close();auth()}
 };
-document.addEventListener('click',async e=>{const el=e.target.closest('[data-action]');if(!el)return;try{await actions[el.dataset.action]?.(el)}catch(err){toast(err.message)}});
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-action]');if(!el)return;try{await actions[el.dataset.action]?.(el)}catch(err){showError(err)}});
 document.addEventListener('input',e=>{if(e.target.id==='search')search(e.target.value);if(['portion-amount','portion-unit-weight'].includes(e.target.id))estimate()});
-document.addEventListener('change',async e=>{const el=e.target;if(el.id==='food-category')search($('#search').value);
+document.addEventListener('change',async e=>{try{const el=e.target;if(el.id==='food-category')search($('#search').value);
 if(el.id==='portion-unit')changePortionUnit(el);
 if(el.id==='date'){date=el.value||today();render()}
 if(el.dataset.plan){const d=el.dataset.plan,m=el.dataset.meal,v=el.value;await persist(()=>{state.plan[d]||={};if(v==='')delete state.plan[d][m];else state.plan[d][m]=v})}
 if(el.dataset.check){const id=el.dataset.check,on=el.checked;await persist(()=>{state.checks=state.checks.filter(x=>x!==id);if(on)state.checks.push(id)})}
-if(el.id==='import'){const f=el.files[0];if(!f)return;if(f.size>250000){toast('La copia supera el tamaño máximo.');return}try{const data=JSON.parse(await f.text());if(confirm('¿Reemplazar los datos actuales por esta copia?'))await persist(()=>{state=data})}catch{toast('Archivo JSON inválido.')}el.value=''}});
+if(el.id==='import'){const f=el.files[0];if(!f)return;if(f.size>250000){toast('La copia supera el tamaño máximo.');return}try{const data=JSON.parse(await f.text());if(confirm('¿Reemplazar los datos actuales por esta copia?'))await persist(()=>{state=data})}catch{toast('Archivo JSON inválido.')}el.value=''}}catch(error){showError(error)}});
 document.addEventListener('submit',async e=>{e.preventDefault();const form=e.target,f=new FormData(form),submit=form.querySelector('button[type=submit],button:not([type])');
 const isAuth=form.id==='auth-form';
 if(form.dataset.submitting==='true')return;
@@ -341,24 +363,25 @@ form.dataset.submitting='true';
 if(submit)submit.disabled=true;
 try{
 if(isAuth){if(authMode==='register'&&f.get('password')!==f.get('confirm'))throw Error('Las contraseñas no coinciden.');const r=await api('auth/'+authMode,'POST',{email:f.get('email'),password:f.get('password'),...(authMode==='register'?{name:f.get('name'),invitation:f.get('invitation')}:{}),website:f.get('website'),captcha:captchaToken});csrf=r.csrf;account=r.email;const data=await api('state');state=data.state;version=data.version;form.reset();if(widget!==null){window.turnstile.remove(widget);widget=null}render()}
-if(form.id==='portion'){const grams=measuredGrams();if(!Number.isFinite(grams)||grams<0.001||grams>10000)throw Error('Revisa el peso de la porción.');const on=date,editId=editing,entry={...foodSnapshot(chosen),uid:editId||crypto.randomUUID(),grams,meal:Number(f.get('meal'))};if(await persist(()=>{if(editId)day(on).entries=day(on).entries.map(x=>x.uid===editId?entry:x);else day(on).entries.push(entry)}))close()}
-if(form.id==='custom'){const food={id:crypto.randomUUID(),name:f.get('name').trim(),emoji:'🍽',...Object.fromEntries(['k','p','c','f'].map(k=>[k,Number(f.get(k))]))};chosen=food;if(await persist(()=>state.foods.push(food))&&$('#modal').open&&chosen===food)portion()}
-if(form.id==='barcode'){const food=await api('food/'+f.get('code'));chosen=food;if(await persist(()=>{if(!state.foods.some(x=>x.id===food.id))state.foods.push(food)})&&$('#modal').open&&chosen===food)portion()}
+if(form.id==='portion'){const grams=measuredGrams();if(!Number.isFinite(grams)||grams<0.001||grams>10000)throw Error('Revisa el peso de la porción.');const on=date,editId=editing,entry={...foodSnapshot(chosen),uid:editId||crypto.randomUUID(),grams,meal:Number(f.get('meal'))};if(await persist(()=>{if(editId)day(on).entries=day(on).entries.map(x=>x.uid===editId?entry:x);else day(on).entries.push(entry)}))closeForm(form)}
+if(form.id==='custom'){const food={id:crypto.randomUUID(),name:f.get('name').trim(),emoji:'🍽',...Object.fromEntries(['k','p','c','f'].map(k=>[k,Number(f.get(k))]))};if(await persist(()=>state.foods.push(food))&&form.isConnected&&$('#modal').open){chosen=food;portion()}}
+if(form.id==='barcode'){const food=await api('food/'+f.get('code'));if(await persist(()=>{if(!state.foods.some(x=>x.id===food.id))state.foods.push(food)})&&form.isConnected&&$('#modal').open){chosen=food;portion()}}
 if(form.id==='recipe'){selectRecipePortion(form.dataset.recipe,Number(f.get('meal')))}
 if(form.id==='water-custom'){
   const ml=Number(f.get('ml')),on=date;
   if(await persist(()=>{
     if(!Number.isInteger(ml)||ml<1||ml>20000-day(on).water)throw Error('Revisa la cantidad. El máximo diario es 20 000 ml.');
     day(on).water+=ml;
-  }))close();
+  }))closeForm(form);
 }
-if(form.id==='weight'){const d=f.get('date');if(await persist(()=>{state.weights=state.weights.filter(w=>w.date!==d);state.weights.push({date:d,value:Number(f.get('weight'))})}))close()}
+if(form.id==='weight'){const d=f.get('date');if(await persist(()=>{state.weights=state.weights.filter(w=>w.date!==d);state.weights.push({date:d,value:Number(f.get('weight'))})}))closeForm(form)}
 if(form.id==='settings')await persist(()=>{for(const k of Object.keys(state.profile))state.profile[k]=k==='name'?f.get(k).trim():Number(f.get(k))});
 }catch(err){
-  if(isAuth){authError(err.message);retryCaptcha()}else toast(err.message);
+  if(isAuth){authError(err.message);retryCaptcha()}else showError(err);
 }finally{
   delete form.dataset.submitting;
   if(isAuth){updateAuthSubmit()}
+  else if(form.isConnected&&form.id==='portion')estimate();
   else if(submit)submit.disabled=false;
 }});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

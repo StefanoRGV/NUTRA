@@ -24,7 +24,7 @@ function browserModel(){
   }
   const document={querySelector:element,addEventListener(name,handler){listeners.set(name,handler)},createElement(){return {click(){},style:{},setAttribute(){}}}};
   const context=vm.createContext({catalog,fresh,document,window:{addEventListener(){}},crypto,
-    structuredClone,setTimeout(){},confirm:()=>true,FormData:class{constructor(form){this.form=form}get(key){return this.form.values[key]}}});
+    structuredClone,AbortController,TypeError,clearTimeout(){},setTimeout(){},confirm:()=>true,FormData:class{constructor(form){this.form=form}get(key){return this.form.values[key]}}});
   const source=fs.readFileSync(path.join(__dirname,'../../dist/app.js'),'utf8').replace(/boot\(\);\s*$/,'');
   vm.runInContext(source,context);
   vm.runInContext("base=catalog.base;recipes=catalog.recipes;legacyRecipeIds=catalog.legacyRecipeIds;state=fresh('Prueba');date='2026-11-12'",context);

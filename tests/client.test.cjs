@@ -3,6 +3,19 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {browserModel}=require('./helpers/browser.cjs');
 
+test('Errores de red y respuestas HTML muestran mensajes comprensibles',async()=>{
+  const {run,context}=browserModel();
+  context.fetch=async()=>{throw new TypeError('Failed to fetch')};
+  await assert.rejects(run("api('state')"),/No hay conexión con Nutra/);
+  context.fetch=async()=>({ok:false,status:503,json:async()=>{throw new SyntaxError('Unexpected token <')}});
+  await assert.rejects(run("api('state')"),error=>error.status===503&&/servidor no respondió/.test(error.message));
+});
+
+test('Los botones de acción no envían formularios accidentalmente',()=>{
+  const {run}=browserModel();
+  assert.match(run("button('Cerrar','close')"),/^<button type="button"/);
+});
+
 test('Decimales y exponentes convierten medidas extremas sin bloquear',()=>{
   const {run,element}=browserModel();
   assert.equal(run("decimal({value:'1,5'})"),1.5);

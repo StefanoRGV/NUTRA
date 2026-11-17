@@ -7,7 +7,8 @@ function requestHandler(server,origin){
   return async (url,{method='GET',body,cookie,csrf,headers={}}={})=>{
     const requestHeaders=new Headers({host:new URL(origin).host,origin,
       ...(body!==undefined?{'content-type':'application/json'}:{}),
-      ...(cookie?{cookie}:{}),...(csrf?{'x-csrf-token':csrf}:{}),...headers});
+      ...(cookie?{cookie}:{}),...(csrf?{'x-csrf-token':csrf}:{})});
+    for(const [name,value] of Object.entries(headers))requestHeaders.set(name,value);
     const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]);
     Object.assign(req,{url,method,headers:Object.fromEntries(requestHeaders),socket:{remoteAddress:'127.0.0.1'}});
     const responseHeaders=new Headers();

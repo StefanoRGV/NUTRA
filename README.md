@@ -74,3 +74,11 @@ El catálogo incluye 124 alimentos y 24 recetas. Los alimentos nuevos indican su
 - Los planes guardan IDs de recetas. La API reconoce los seis índices de la versión anterior y los convierte al leer o guardar un plan.
 
 Ejecuta `npm run test:catalog` para verificar referencias, medidas, compatibilidad de planes y guardado con recarga.
+
+## Comprobación de la interfaz
+
+`npm test` verifica la API, las rutas y la lógica de los registros. `npm run test:browser` recorre la interfaz real en Chromium: registro y edición de alimentos, recetas, plan, compras, peso, objetivos, agua, recarga y cierre de sesión. También simula una respuesta HTML de error y un guardado lento, y comprueba el ancho de las pantallas a 325, 390 y 768 píxeles.
+
+Para ejecutar la prueba de navegador, instala las herramientas de prueba con `npm install --no-save --package-lock=false playwright` y `npx playwright install chromium`. Si Playwright ya está instalado en otra carpeta, puedes indicar su ruta con `NUTRA_PLAYWRIGHT`. La prueba usa una cuenta ficticia y SQLite temporal; no utiliza credenciales ni datos de producción. Las solicitudes del navegador pasan por el manejador real del servidor dentro del proceso, sin depender de puertos locales. Esta prueba no comprueba la conexión real a Supabase ni sustituye la prueba final en un iPhone.
+
+La URL configurada en `APP_ORIGIN` se normaliza para aceptar una barra final sin rechazar los guardados. El dominio configurado debe seguir coincidiendo con el dominio que uses para abrir Nutra.
