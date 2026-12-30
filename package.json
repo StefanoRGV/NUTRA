@@ -12,5 +12,9 @@
     "ios": "npm --workspace @nutra/mobile run ios",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "overrides": {
+    "react-native-worklets": "0.13.3",
+    "react-native-reanimated": "4.7.1"
   }
 }

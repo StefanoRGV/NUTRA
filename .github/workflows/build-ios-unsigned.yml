@@ -2,13 +2,23 @@ name: Build iOS Unsigned IPA (Sideloading)
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner'
+        required: false
+        default: 'macos-15'
+        type: choice
+        options:
+          - macos-15
+          - macos-14
+          - macos-latest
   push:
     tags:
       - 'v*'
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
