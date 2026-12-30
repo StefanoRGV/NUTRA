@@ -1,17 +1,16 @@
 {
-  "name": "nutra-personal",
-  "version": "2.1.0",
+  "name": "nutra",
+  "version": "3.0.0",
   "private": true,
-  "engines": {
-    "node": "24.x"
-  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "start": "node server.cjs",
-    "test": "node --test tests/*.test.cjs",
-    "test:catalog": "node --test tests/catalog.test.cjs",
-    "test:browser": "node tests/browser-smoke.cjs"
-  },
-  "dependencies": {
-    "pg": "^8.16.3"
+    "start": "npm --workspace @nutra/mobile run start",
+    "android": "npm --workspace @nutra/mobile run android",
+    "ios": "npm --workspace @nutra/mobile run ios",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
   }
 }

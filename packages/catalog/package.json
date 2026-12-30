@@ -1,0 +1,6 @@
+{
+  "name": "@nutra/catalog",
+  "version": "3.0.0",
+  "private": true,
+  "main": "./foods.json"
+}

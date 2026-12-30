@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Nutra",
+    "slug": "nutra",
+    "scheme": "nutra",
+    "version": "3.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nutra.personal",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Nutra usa la cámara para escanear códigos de barras y tomar fotos de tus platos.",
+        "NSPhotoLibraryUsageDescription": "Nutra accede a tus fotos para asignar imágenes a tus platos y alimentos."
+      }
+    },
+    "android": {
+      "package": "com.nutra.personal",
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#2B654B",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Nutra usa la cámara para escanear códigos de barras y tomar fotos de tus platos."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Nutra accede a tus fotos para asignar imágenes a tus platos y alimentos.",
+          "cameraPermission": "Nutra usa la cámara para tomar fotos de tus platos."
+        }
+      ],
+      "expo-image"
+    ]
+  }
+}
